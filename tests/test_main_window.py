@@ -9,6 +9,8 @@ from handdraw.hand_overlay import HIGHLIGHT_COLOR, HIGHLIGHT_RADIUS
 from handdraw.hand_tracker import LANDMARK_COUNT, Landmark
 from handdraw.ui.main_window import (
     NO_CAMERA_TEXT,
+    PEN_DOWN_TEXT,
+    PEN_UP_TEXT,
     TRACKING_OFF_TEXT,
     TRACKING_ON_TEXT,
     VIDEO_HEIGHT,
@@ -325,3 +327,99 @@ def test_update_frame_circles_the_tip_of_the_selected_finger(make_window):
     thumb_circle = frame[240, 160 + HIGHLIGHT_RADIUS]  # x = 0.25 * 640, y = 0.5 * 480
     assert middle_circle.tolist() == list(HIGHLIGHT_COLOR)
     assert thumb_circle.tolist() == [0, 0, 0]
+
+
+def make_hand(*pointing_tips):
+    """Return 21 landmarks with the wrist at the bottom and the given tips stretched out.
+
+    Every other point is at the wrist, so only the fingers whose tip is listed
+    (for example 8 for the index finger) are stretched.
+    """
+    landmarks = [Landmark(0.5, 0.9) for _ in range(LANDMARK_COUNT)]
+    for tip in pointing_tips:
+        landmarks[tip - 2] = Landmark(0.5, 0.6)  # middle joint of the finger
+        landmarks[tip] = Landmark(0.5, 0.3)
+    return landmarks
+
+
+def test_pen_is_up_when_the_window_opens(make_window):
+    window = make_window()
+
+    assert not window.pen_down
+    assert window.pen_status == PEN_UP_TEXT
+
+
+def test_pen_goes_down_when_the_chosen_finger_points(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_hand(8)))
+
+    window.update_frame()
+
+    assert window.pen_down
+    assert window.pen_status == PEN_DOWN_TEXT
+
+
+def test_pen_stays_up_when_the_hand_is_open(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_hand(8, 12)))
+
+    window.update_frame()
+
+    assert not window.pen_down
+    assert window.pen_status == PEN_UP_TEXT
+
+
+def test_pen_follows_the_selected_finger(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_hand(12)))
+    window.update_frame()
+    assert not window.pen_down  # the index finger is chosen, the middle finger points
+
+    window.select_finger(Finger.MIDDLE)
+    window.update_frame()
+
+    assert window.pen_down
+
+
+def test_pen_goes_up_when_the_hand_disappears(make_window):
+    tracker = FakeTracker(make_hand(8))
+    window = make_window(FakeCamera(frame=make_frame()), tracker)
+    window.update_frame()
+    assert window.pen_down
+
+    tracker.landmarks = None
+    window.update_frame()
+
+    assert not window.pen_down
+    assert window.pen_status == PEN_UP_TEXT
+
+
+def test_pen_goes_up_when_the_camera_fails(make_window):
+    camera = FakeCamera(frame=make_frame())
+    window = make_window(camera, FakeTracker(make_hand(8)))
+    window.update_frame()
+    assert window.pen_down
+
+    camera.error = CameraError("Lost the camera.")
+    window.update_frame()
+
+    assert not window.pen_down
+
+
+def test_pen_stays_up_without_a_tracker(make_window):
+    window = make_window(FakeCamera(frame=make_frame()))
+
+    window.update_frame()
+
+    assert not window.pen_down
+
+
+def test_the_fingertip_circle_is_filled_when_the_pen_is_down(make_window):
+    pointing_frame = make_frame()
+    open_frame = make_frame()
+    pointing_window = make_window(FakeCamera(frame=pointing_frame), FakeTracker(make_hand(8)))
+    open_window = make_window(FakeCamera(frame=open_frame), FakeTracker(make_hand(8, 12)))
+
+    pointing_window.update_frame()
+    open_window.update_frame()
+
+    inside_circle = (144, 320 + HIGHLIGHT_RADIUS - 3)  # tip at x = 0.5 * 640, y = 0.3 * 480
+    assert pointing_frame[inside_circle].tolist() == list(HIGHLIGHT_COLOR)
+    assert open_frame[inside_circle].tolist() == [0, 0, 0]
