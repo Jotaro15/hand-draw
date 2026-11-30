@@ -9,6 +9,7 @@ from PIL import Image, ImageTk
 
 from handdraw.camera import FRAME_HEIGHT, FRAME_WIDTH, Camera, CameraError
 from handdraw.fingers import DEFAULT_FINGER, Finger
+from handdraw.gestures import is_pen_down
 from handdraw.hand_overlay import draw_hand
 from handdraw.hand_tracker import HandTracker
 
@@ -20,6 +21,8 @@ WAITING_MESSAGE = "Waiting for the camera..."
 NO_CAMERA_TEXT = "No camera found"
 TRACKING_ON_TEXT = "Hand tracking: on"
 TRACKING_OFF_TEXT = "Hand tracking: off"
+PEN_DOWN_TEXT = "Pen: down"
+PEN_UP_TEXT = "Pen: up"
 
 
 class MainWindow:
@@ -34,6 +37,7 @@ class MainWindow:
         self.hand_tracker = hand_tracker
         self._camera_indexes: list[int] = []
         self.selected_finger = DEFAULT_FINGER
+        self.pen_down = False
 
         self.root = tk.Tk()
         self.root.title(WINDOW_TITLE)
@@ -61,6 +65,8 @@ class MainWindow:
         tracking_text = TRACKING_ON_TEXT if hand_tracker is not None else TRACKING_OFF_TEXT
         self._tracking_label = ttk.Label(self.toolbar, text=tracking_text)
         self._tracking_label.pack(side=tk.RIGHT)
+        self._pen_label = ttk.Label(self.toolbar, text=PEN_UP_TEXT)
+        self._pen_label.pack(side=tk.RIGHT, padx=(0, 15))
 
         self.video_canvas = tk.Canvas(
             self.root,
@@ -104,6 +110,11 @@ class MainWindow:
     def tracking_status(self) -> str:
         """Text telling whether hand tracking is on, displayed in the toolbar."""
         return str(self._tracking_label.cget("text"))
+
+    @property
+    def pen_status(self) -> str:
+        """Text telling whether the pen is down or up, displayed in the toolbar."""
+        return str(self._pen_label.cget("text"))
 
     @property
     def is_showing_frame(self) -> bool:
@@ -184,18 +195,25 @@ class MainWindow:
         try:
             frame = self.camera.read()
         except CameraError as error:
+            self._set_pen_down(False)
             self.show_message(str(error))
         else:
             self._draw_hand(frame)
             self.show_frame(frame)
 
     def _draw_hand(self, frame: np.ndarray) -> None:
-        """Find the hand in the frame and draw its landmarks on it."""
-        if self.hand_tracker is None:
-            return
-        landmarks = self.hand_tracker.detect(frame)
+        """Find the hand in the frame, update the pen state and draw the landmarks."""
+        landmarks = None
+        if self.hand_tracker is not None:
+            landmarks = self.hand_tracker.detect(frame)
+        self._set_pen_down(landmarks is not None and is_pen_down(self.selected_finger, landmarks))
         if landmarks is not None:
-            draw_hand(frame, landmarks, self.selected_finger.tip_index)
+            draw_hand(frame, landmarks, self.selected_finger.tip_index, filled=self.pen_down)
+
+    def _set_pen_down(self, pen_down: bool) -> None:
+        """Remember whether the pen is down and show it in the toolbar."""
+        self.pen_down = pen_down
+        self._pen_label.configure(text=PEN_DOWN_TEXT if pen_down else PEN_UP_TEXT)
 
     def _select_current_camera(self) -> None:
         """Make the drop-down list show the camera that is really in use."""

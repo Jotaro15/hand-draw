@@ -26,11 +26,13 @@ def draw_hand(
     frame: np.ndarray,
     landmarks: list[Landmark],
     highlighted_index: int | None = None,
+    filled: bool = False,
 ) -> None:
     """Draw the landmarks and the lines between them on the frame (in place).
 
     The landmark at highlighted_index, for example the tip of the chosen finger,
-    gets a yellow circle around it.
+    gets a yellow circle around it. The circle is filled when filled is true,
+    for example to show that the pen is down.
     """
     height, width = frame.shape[:2]
     points = [(int(landmark.x * width), int(landmark.y * height)) for landmark in landmarks]
@@ -39,6 +41,5 @@ def draw_hand(
     for point in points:
         cv2.circle(frame, point, POINT_RADIUS, POINT_COLOR, -1)
     if highlighted_index is not None:
-        cv2.circle(
-            frame, points[highlighted_index], HIGHLIGHT_RADIUS, HIGHLIGHT_COLOR, LINE_THICKNESS
-        )
+        thickness = -1 if filled else LINE_THICKNESS
+        cv2.circle(frame, points[highlighted_index], HIGHLIGHT_RADIUS, HIGHLIGHT_COLOR, thickness)

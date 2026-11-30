@@ -70,3 +70,23 @@ def test_draw_hand_has_no_circle_when_nothing_is_highlighted():
     draw_hand(frame, landmarks)
 
     assert frame[50, 50 + HIGHLIGHT_RADIUS].tolist() == [0, 0, 0]
+
+
+def test_draw_hand_fills_the_circle_when_asked():
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    landmarks = make_landmarks(0.1, 0.1)
+    landmarks[8] = Landmark(0.5, 0.5)
+
+    draw_hand(frame, landmarks, highlighted_index=8, filled=True)
+
+    assert frame[50, 50 + HIGHLIGHT_RADIUS - 3].tolist() == list(HIGHLIGHT_COLOR)
+
+
+def test_draw_hand_leaves_the_circle_empty_by_default():
+    frame = np.zeros((100, 100, 3), dtype=np.uint8)
+    landmarks = make_landmarks(0.1, 0.1)
+    landmarks[8] = Landmark(0.5, 0.5)
+
+    draw_hand(frame, landmarks, highlighted_index=8)
+
+    assert frame[50, 50 + HIGHLIGHT_RADIUS - 3].tolist() == [0, 0, 0]

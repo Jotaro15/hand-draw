@@ -40,6 +40,11 @@ printed in the terminal) and save it in that folder.
 The Finger drop-down in the toolbar chooses which finger will draw (the index finger
 by default). Its tip is marked with a yellow circle on the video.
 
+The pen is down when the chosen finger is stretched out and the other fingers are
+folded, like when you point at something. The yellow circle is then filled and the
+toolbar shows "Pen: down". Opening the hand or closing the fist lifts the pen. The
+thumb is ignored when another finger is chosen.
+
 ## Development setup
 
 Requires Python 3.10 to 3.12.
