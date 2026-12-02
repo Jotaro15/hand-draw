@@ -45,6 +45,10 @@ folded, like when you point at something. The yellow circle is then filled and t
 toolbar shows "Pen: down". Opening the hand or closing the fist lifts the pen. The
 thumb is ignored when another finger is chosen.
 
+While the pen is down, the tip of the chosen finger draws a blue line on the video.
+Lifting the pen, or moving your hand out of the picture, ends the line, and pointing
+again starts a new one. The Clear button erases the whole drawing.
+
 ## Development setup
 
 Requires Python 3.10 to 3.12.
