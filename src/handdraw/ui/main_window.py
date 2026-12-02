@@ -8,10 +8,12 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from handdraw.camera import FRAME_HEIGHT, FRAME_WIDTH, Camera, CameraError
+from handdraw.drawing import Drawing, Point
+from handdraw.drawing_overlay import draw_strokes
 from handdraw.fingers import DEFAULT_FINGER, Finger
 from handdraw.gestures import is_pen_down
 from handdraw.hand_overlay import draw_hand
-from handdraw.hand_tracker import HandTracker
+from handdraw.hand_tracker import HandTracker, Landmark
 
 WINDOW_TITLE = "hand-draw"
 VIDEO_WIDTH = FRAME_WIDTH
@@ -38,6 +40,7 @@ class MainWindow:
         self._camera_indexes: list[int] = []
         self.selected_finger = DEFAULT_FINGER
         self.pen_down = False
+        self.drawing = Drawing()
 
         self.root = tk.Tk()
         self.root.title(WINDOW_TITLE)
@@ -67,6 +70,11 @@ class MainWindow:
         self._tracking_label.pack(side=tk.RIGHT)
         self._pen_label = ttk.Label(self.toolbar, text=PEN_UP_TEXT)
         self._pen_label.pack(side=tk.RIGHT, padx=(0, 15))
+
+        self.drawing_bar = ttk.Frame(self.root, padding=(5, 0, 5, 5))
+        self.drawing_bar.pack(side=tk.TOP, fill=tk.X)
+        self.clear_button = ttk.Button(self.drawing_bar, text="Clear", command=self.clear_drawing)
+        self.clear_button.pack(side=tk.LEFT)
 
         self.video_canvas = tk.Canvas(
             self.root,
@@ -172,6 +180,10 @@ class MainWindow:
         self.selected_finger = finger
         self.finger_selector.current(list(Finger).index(finger))
 
+    def clear_drawing(self) -> None:
+        """Erase everything that was drawn."""
+        self.drawing.clear()
+
     def show_message(self, text: str) -> None:
         """Hide the video and display a text message instead."""
         self._photo = None
@@ -196,19 +208,38 @@ class MainWindow:
             frame = self.camera.read()
         except CameraError as error:
             self._set_pen_down(False)
+            self.drawing.end_stroke()
             self.show_message(str(error))
         else:
-            self._draw_hand(frame)
+            landmarks = self._track_hand(frame)
+            draw_strokes(frame, self.drawing.strokes)
+            if landmarks is not None:
+                draw_hand(frame, landmarks, self.selected_finger.tip_index, filled=self.pen_down)
             self.show_frame(frame)
 
-    def _draw_hand(self, frame: np.ndarray) -> None:
-        """Find the hand in the frame, update the pen state and draw the landmarks."""
+    def _track_hand(self, frame: np.ndarray) -> list[Landmark] | None:
+        """Find the hand in the frame, then update the pen state and the drawing.
+
+        While the pen is down, the tip of the chosen finger adds points to the
+        current stroke. Lifting the pen, or losing the hand, ends the stroke.
+        """
         landmarks = None
         if self.hand_tracker is not None:
             landmarks = self.hand_tracker.detect(frame)
         self._set_pen_down(landmarks is not None and is_pen_down(self.selected_finger, landmarks))
-        if landmarks is not None:
-            draw_hand(frame, landmarks, self.selected_finger.tip_index, filled=self.pen_down)
+        if landmarks is not None and self.pen_down:
+            tip = self.selected_finger.tip(landmarks)
+            self._add_to_drawing(Point(tip.x, tip.y))
+        else:
+            self.drawing.end_stroke()
+        return landmarks
+
+    def _add_to_drawing(self, point: Point) -> None:
+        """Continue the current stroke, or start a new one if the pen was just put down."""
+        if self.drawing.is_drawing:
+            self.drawing.add_point(point)
+        else:
+            self.drawing.start_stroke(point)
 
     def _set_pen_down(self, pen_down: bool) -> None:
         """Remember whether the pen is down and show it in the toolbar."""
