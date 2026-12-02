@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from handdraw.camera import CameraError
+from handdraw.drawing import DEFAULT_COLOR, Point
 from handdraw.fingers import Finger
 from handdraw.hand_overlay import HIGHLIGHT_COLOR, HIGHLIGHT_RADIUS
 from handdraw.hand_tracker import LANDMARK_COUNT, Landmark
@@ -423,3 +424,141 @@ def test_the_fingertip_circle_is_filled_when_the_pen_is_down(make_window):
     inside_circle = (144, 320 + HIGHLIGHT_RADIUS - 3)  # tip at x = 0.5 * 640, y = 0.3 * 480
     assert pointing_frame[inside_circle].tolist() == list(HIGHLIGHT_COLOR)
     assert open_frame[inside_circle].tolist() == [0, 0, 0]
+
+
+def make_pointing_hand(tip_x=0.5):
+    """Return a hand pointing with the index finger, whose tip is at (tip_x, 0.3)."""
+    landmarks = make_hand(8)
+    landmarks[8] = Landmark(tip_x, 0.3)
+    return landmarks
+
+
+def test_the_drawing_is_empty_at_first(make_window):
+    window = make_window()
+
+    assert window.drawing.strokes == []
+
+
+def test_pointing_starts_a_stroke_at_the_fingertip(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_pointing_hand()))
+
+    window.update_frame()
+
+    assert len(window.drawing.strokes) == 1
+    assert window.drawing.strokes[0].points == [Point(0.5, 0.3)]
+
+
+def test_moving_the_fingertip_extends_the_stroke(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_pointing_hand(0.5))
+    window = make_window(camera, tracker)
+    window.update_frame()
+
+    tracker.landmarks = make_pointing_hand(0.6)
+    window.update_frame()
+
+    assert len(window.drawing.strokes) == 1
+    assert window.drawing.strokes[0].points == [Point(0.5, 0.3), Point(0.6, 0.3)]
+
+
+def test_nothing_is_drawn_while_the_pen_is_up(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_hand(8, 12)))
+
+    window.update_frame()
+
+    assert window.drawing.strokes == []
+
+
+def test_lifting_the_pen_ends_the_stroke(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_pointing_hand(0.5))
+    window = make_window(camera, tracker)
+    window.update_frame()
+
+    tracker.landmarks = make_hand(8, 12)  # open hand: the pen goes up
+    window.update_frame()
+    tracker.landmarks = make_pointing_hand(0.8)  # pointing again: new stroke
+    window.update_frame()
+
+    assert len(window.drawing.strokes) == 2
+    assert window.drawing.strokes[0].points == [Point(0.5, 0.3)]
+    assert window.drawing.strokes[1].points == [Point(0.8, 0.3)]
+
+
+def test_losing_the_hand_ends_the_stroke(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_pointing_hand(0.5))
+    window = make_window(camera, tracker)
+    window.update_frame()
+
+    tracker.landmarks = None
+    window.update_frame()
+    tracker.landmarks = make_pointing_hand(0.8)
+    window.update_frame()
+
+    assert len(window.drawing.strokes) == 2
+
+
+def test_a_camera_error_ends_the_stroke(make_window):
+    camera = FakeCamera(frame=make_frame())
+    window = make_window(camera, FakeTracker(make_pointing_hand()))
+    window.update_frame()
+
+    camera.error = CameraError("Lost the camera.")
+    window.update_frame()
+
+    assert not window.drawing.is_drawing
+    assert len(window.drawing.strokes) == 1
+
+
+def test_the_selected_finger_is_the_one_that_draws(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_hand(12)))
+    window.select_finger(Finger.MIDDLE)
+
+    window.update_frame()
+
+    assert window.drawing.strokes[0].points == [Point(0.5, 0.3)]
+
+
+def test_strokes_stay_painted_on_the_video(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_pointing_hand(0.5))
+    window = make_window(camera, tracker)
+    window.update_frame()
+    tracker.landmarks = make_pointing_hand(0.6)
+    window.update_frame()
+
+    camera.frame = make_frame()  # a new frame, without any hand any more
+    tracker.landmarks = None
+    window.update_frame()
+
+    assert camera.frame[144, 352].tolist() == list(DEFAULT_COLOR)  # between x = 320 and x = 384
+
+
+def test_clear_drawing_erases_the_strokes(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_pointing_hand()))
+    window.update_frame()
+
+    window.clear_drawing()
+
+    assert window.drawing.strokes == []
+    assert not window.drawing.is_drawing
+
+
+def test_the_clear_button_erases_the_strokes(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_pointing_hand()))
+    window.update_frame()
+
+    window.clear_button.invoke()
+
+    assert window.drawing.strokes == []
+
+
+def test_pointing_again_after_clearing_starts_a_new_stroke(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_pointing_hand()))
+    window.update_frame()
+
+    window.clear_drawing()
+    window.update_frame()
+
+    assert len(window.drawing.strokes) == 1
