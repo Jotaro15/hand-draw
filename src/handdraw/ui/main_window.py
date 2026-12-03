@@ -14,6 +14,7 @@ from handdraw.fingers import DEFAULT_FINGER, Finger
 from handdraw.gestures import is_pen_down
 from handdraw.hand_overlay import draw_hand
 from handdraw.hand_tracker import HandTracker, Landmark
+from handdraw.palette import DEFAULT_COLOR_NAME, PALETTE, to_hex
 
 WINDOW_TITLE = "hand-draw"
 VIDEO_WIDTH = FRAME_WIDTH
@@ -41,6 +42,7 @@ class MainWindow:
         self.selected_finger = DEFAULT_FINGER
         self.pen_down = False
         self.drawing = Drawing()
+        self.selected_color_name = DEFAULT_COLOR_NAME
 
         self.root = tk.Tk()
         self.root.title(WINDOW_TITLE)
@@ -75,6 +77,19 @@ class MainWindow:
         self.drawing_bar.pack(side=tk.TOP, fill=tk.X)
         self.clear_button = ttk.Button(self.drawing_bar, text="Clear", command=self.clear_drawing)
         self.clear_button.pack(side=tk.LEFT)
+        ttk.Label(self.drawing_bar, text="Color:").pack(side=tk.LEFT, padx=(15, 5))
+        self.color_buttons: dict[str, tk.Button] = {}
+        for name, color in PALETTE.items():
+            button = tk.Button(
+                self.drawing_bar,
+                width=2,
+                bg=to_hex(color),
+                activebackground=to_hex(color),
+                command=lambda name=name: self.select_color(name),
+            )
+            button.pack(side=tk.LEFT, padx=2)
+            self.color_buttons[name] = button
+        self.select_color(DEFAULT_COLOR_NAME)
 
         self.video_canvas = tk.Canvas(
             self.root,
@@ -118,6 +133,11 @@ class MainWindow:
     def tracking_status(self) -> str:
         """Text telling whether hand tracking is on, displayed in the toolbar."""
         return str(self._tracking_label.cget("text"))
+
+    @property
+    def selected_color(self) -> tuple[int, int, int]:
+        """BGR value of the color used for the new strokes."""
+        return PALETTE[self.selected_color_name]
 
     @property
     def pen_status(self) -> str:
@@ -180,6 +200,15 @@ class MainWindow:
         self.selected_finger = finger
         self.finger_selector.current(list(Finger).index(finger))
 
+    def select_color(self, name: str) -> None:
+        """Choose the color of the next strokes, given its name in the palette."""
+        self.selected_color_name = name
+        for button_name, button in self.color_buttons.items():
+            if button_name == name:
+                button.configure(relief=tk.SUNKEN, borderwidth=4)
+            else:
+                button.configure(relief=tk.RAISED, borderwidth=2)
+
     def clear_drawing(self) -> None:
         """Erase everything that was drawn."""
         self.drawing.clear()
@@ -239,7 +268,7 @@ class MainWindow:
         if self.drawing.is_drawing:
             self.drawing.add_point(point)
         else:
-            self.drawing.start_stroke(point)
+            self.drawing.start_stroke(point, self.selected_color)
 
     def _set_pen_down(self, pen_down: bool) -> None:
         """Remember whether the pen is down and show it in the toolbar."""
