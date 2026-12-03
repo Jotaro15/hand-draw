@@ -8,6 +8,7 @@ from handdraw.drawing import DEFAULT_COLOR, Point
 from handdraw.fingers import Finger
 from handdraw.hand_overlay import HIGHLIGHT_COLOR, HIGHLIGHT_RADIUS
 from handdraw.hand_tracker import LANDMARK_COUNT, Landmark
+from handdraw.palette import PALETTE, to_hex
 from handdraw.ui.main_window import (
     NO_CAMERA_TEXT,
     PEN_DOWN_TEXT,
@@ -562,3 +563,73 @@ def test_pointing_again_after_clearing_starts_a_new_stroke(make_window):
     window.update_frame()
 
     assert len(window.drawing.strokes) == 1
+
+
+def test_blue_is_the_selected_color_at_first(make_window):
+    window = make_window()
+
+    assert window.selected_color_name == "Blue"
+    assert window.selected_color == PALETTE["Blue"]
+
+
+def test_there_is_one_button_for_each_color_of_the_palette(make_window):
+    window = make_window()
+
+    assert list(window.color_buttons) == list(PALETTE)
+    for name, color in PALETTE.items():
+        assert window.color_buttons[name].cget("bg") == to_hex(color)
+
+
+def test_clicking_a_color_button_selects_that_color(make_window):
+    window = make_window()
+
+    window.color_buttons["Red"].invoke()
+
+    assert window.selected_color_name == "Red"
+    assert window.selected_color == PALETTE["Red"]
+
+
+def test_only_the_selected_color_button_looks_pressed(make_window):
+    window = make_window()
+
+    window.select_color("Green")
+
+    reliefs = {name: str(button.cget("relief")) for name, button in window.color_buttons.items()}
+    assert reliefs["Green"] == "sunken"
+    assert all(relief == "raised" for name, relief in reliefs.items() if name != "Green")
+
+
+def test_new_strokes_use_the_selected_color(make_window):
+    window = make_window(FakeCamera(frame=make_frame()), FakeTracker(make_pointing_hand()))
+    window.select_color("Orange")
+
+    window.update_frame()
+
+    assert window.drawing.strokes[0].color == PALETTE["Orange"]
+
+
+def test_changing_the_color_does_not_change_the_stroke_in_progress(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_pointing_hand(0.5))
+    window = make_window(camera, tracker)
+    window.update_frame()
+
+    window.select_color("Red")
+    tracker.landmarks = make_pointing_hand(0.6)
+    window.update_frame()
+    tracker.landmarks = make_hand(8, 12)  # open hand: the pen goes up
+    window.update_frame()
+    tracker.landmarks = make_pointing_hand(0.8)
+    window.update_frame()
+
+    colors = [stroke.color for stroke in window.drawing.strokes]
+    assert colors == [PALETTE["Blue"], PALETTE["Red"]]
+
+
+def test_the_color_is_kept_when_the_drawing_is_cleared(make_window):
+    window = make_window()
+    window.select_color("Black")
+
+    window.clear_drawing()
+
+    assert window.selected_color_name == "Black"
