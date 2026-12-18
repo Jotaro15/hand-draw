@@ -633,3 +633,13 @@ def test_the_color_is_kept_when_the_drawing_is_cleared(make_window):
     window.clear_drawing()
 
     assert window.selected_color_name == "Black"
+
+
+def test_two_windows_can_be_open_at_the_same_time(make_window):
+    first = make_window()
+    second = make_window()
+
+    second.select_color("Red")
+
+    assert first.selected_color_name == "Blue"
+    assert second.selected_color_name == "Red"
