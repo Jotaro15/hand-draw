@@ -26,6 +26,7 @@ TRACKING_ON_TEXT = "Hand tracking: on"
 TRACKING_OFF_TEXT = "Hand tracking: off"
 PEN_DOWN_TEXT = "Pen: down"
 PEN_UP_TEXT = "Pen: up"
+SWATCH_SIZE = 22  # width and height of a color button, in pixels
 
 
 class MainWindow:
@@ -79,10 +80,15 @@ class MainWindow:
         self.clear_button.pack(side=tk.LEFT)
         ttk.Label(self.drawing_bar, text="Color:").pack(side=tk.LEFT, padx=(15, 5))
         self.color_buttons: dict[str, tk.Button] = {}
+        # With an image, the button size is given in pixels instead of characters.
+        self._blank_image = tk.PhotoImage(master=self.root, width=1, height=1)
         for name, color in PALETTE.items():
             button = tk.Button(
                 self.drawing_bar,
-                width=2,
+                image=self._blank_image,
+                width=SWATCH_SIZE,
+                height=SWATCH_SIZE,
+                borderwidth=3,
                 bg=to_hex(color),
                 activebackground=to_hex(color),
                 command=lambda name=name: self.select_color(name),
@@ -205,9 +211,9 @@ class MainWindow:
         self.selected_color_name = name
         for button_name, button in self.color_buttons.items():
             if button_name == name:
-                button.configure(relief=tk.SUNKEN, borderwidth=4)
+                button.configure(relief=tk.SUNKEN)
             else:
-                button.configure(relief=tk.RAISED, borderwidth=2)
+                button.configure(relief=tk.RAISED)
 
     def clear_drawing(self) -> None:
         """Erase everything that was drawn."""
