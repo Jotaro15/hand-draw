@@ -76,8 +76,12 @@ class MainWindow:
 
         self.drawing_bar = ttk.Frame(self.root, padding=(5, 0, 5, 5))
         self.drawing_bar.pack(side=tk.TOP, fill=tk.X)
+        self.undo_button = ttk.Button(self.drawing_bar, text="\u2190 Undo", command=self.undo)
+        self.undo_button.pack(side=tk.LEFT)
+        self.redo_button = ttk.Button(self.drawing_bar, text="Redo \u2192", command=self.redo)
+        self.redo_button.pack(side=tk.LEFT, padx=(5, 0))
         self.clear_button = ttk.Button(self.drawing_bar, text="Clear", command=self.clear_drawing)
-        self.clear_button.pack(side=tk.LEFT)
+        self.clear_button.pack(side=tk.LEFT, padx=(5, 0))
         ttk.Label(self.drawing_bar, text="Color:").pack(side=tk.LEFT, padx=(15, 5))
         self.color_buttons: dict[str, tk.Button] = {}
         # With an image, the button size is given in pixels instead of characters.
@@ -96,6 +100,9 @@ class MainWindow:
             button.pack(side=tk.LEFT, padx=2)
             self.color_buttons[name] = button
         self.select_color(DEFAULT_COLOR_NAME)
+        self.root.bind("<Control-z>", lambda event: self.undo())
+        self.root.bind("<Control-y>", lambda event: self.redo())
+        self._update_history_buttons()
 
         self.video_canvas = tk.Canvas(
             self.root,
@@ -215,9 +222,20 @@ class MainWindow:
             else:
                 button.configure(relief=tk.RAISED)
 
+    def undo(self) -> None:
+        """Remove the newest stroke."""
+        self.drawing.undo()
+        self._update_history_buttons()
+
+    def redo(self) -> None:
+        """Put back the stroke removed by the last undo."""
+        self.drawing.redo()
+        self._update_history_buttons()
+
     def clear_drawing(self) -> None:
         """Erase everything that was drawn."""
         self.drawing.clear()
+        self._update_history_buttons()
 
     def show_message(self, text: str) -> None:
         """Hide the video and display a text message instead."""
@@ -251,6 +269,7 @@ class MainWindow:
             if landmarks is not None:
                 draw_hand(frame, landmarks, self.selected_finger.tip_index, filled=self.pen_down)
             self.show_frame(frame)
+        self._update_history_buttons()
 
     def _track_hand(self, frame: np.ndarray) -> list[Landmark] | None:
         """Find the hand in the frame, then update the pen state and the drawing.
@@ -275,6 +294,11 @@ class MainWindow:
             self.drawing.add_point(point)
         else:
             self.drawing.start_stroke(point, self.selected_color)
+
+    def _update_history_buttons(self) -> None:
+        """Grey out the undo and redo buttons when they have nothing to do."""
+        self.undo_button.state(["!disabled"] if self.drawing.can_undo else ["disabled"])
+        self.redo_button.state(["!disabled"] if self.drawing.can_redo else ["disabled"])
 
     def _set_pen_down(self, pen_down: bool) -> None:
         """Remember whether the pen is down and show it in the toolbar."""
