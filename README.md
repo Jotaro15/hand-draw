@@ -52,6 +52,10 @@ again starts a new one. The Clear button erases the whole drawing.
 The color buttons next to it choose the color of the next lines (blue by default).
 Changing the color never affects the lines that are already drawn.
 
+The Undo and Redo buttons (or Ctrl+Z and Ctrl+Y) remove the newest line and put it
+back. A button is greyed out when it has nothing to do. Drawing a new line forgets the
+lines that could have been redone, and Clear cannot be undone.
+
 ## Development setup
 
 Requires Python 3.10 to 3.12.
