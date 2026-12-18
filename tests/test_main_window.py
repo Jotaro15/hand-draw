@@ -633,3 +633,130 @@ def test_the_color_is_kept_when_the_drawing_is_cleared(make_window):
     window.clear_drawing()
 
     assert window.selected_color_name == "Black"
+
+
+def test_two_windows_can_be_open_at_the_same_time(make_window):
+    first = make_window()
+    second = make_window()
+
+    second.select_color("Red")
+
+    assert first.selected_color_name == "Blue"
+    assert second.selected_color_name == "Red"
+
+
+def draw_one_stroke(window, tracker, x=0.5):
+    """Draw one stroke with the fake hand: point, move, then open the hand."""
+    tracker.landmarks = make_pointing_hand(x)
+    window.update_frame()
+    tracker.landmarks = make_pointing_hand(x + 0.1)
+    window.update_frame()
+    tracker.landmarks = make_hand(8, 12)  # open hand: the pen goes up
+    window.update_frame()
+
+
+def is_disabled(button):
+    return button.instate(["disabled"])
+
+
+def test_undo_and_redo_buttons_are_disabled_at_first(make_window):
+    window = make_window()
+
+    assert is_disabled(window.undo_button)
+    assert is_disabled(window.redo_button)
+
+
+def test_the_undo_button_is_enabled_once_something_is_drawn(make_window):
+    tracker = FakeTracker(make_hand(8, 12))
+    window = make_window(FakeCamera(frame=make_frame()), tracker)
+
+    draw_one_stroke(window, tracker)
+
+    assert not is_disabled(window.undo_button)
+    assert is_disabled(window.redo_button)
+
+
+def test_the_undo_button_removes_the_newest_stroke(make_window):
+    tracker = FakeTracker(make_hand(8, 12))
+    window = make_window(FakeCamera(frame=make_frame()), tracker)
+    draw_one_stroke(window, tracker, 0.2)
+    draw_one_stroke(window, tracker, 0.6)
+
+    window.undo_button.invoke()
+
+    assert len(window.drawing.strokes) == 1
+    assert window.drawing.strokes[0].points[0] == Point(0.2, 0.3)
+    assert not is_disabled(window.redo_button)
+
+
+def test_the_redo_button_puts_the_stroke_back(make_window):
+    tracker = FakeTracker(make_hand(8, 12))
+    window = make_window(FakeCamera(frame=make_frame()), tracker)
+    draw_one_stroke(window, tracker)
+    window.undo_button.invoke()
+
+    window.redo_button.invoke()
+
+    assert len(window.drawing.strokes) == 1
+    assert is_disabled(window.redo_button)
+    assert not is_disabled(window.undo_button)
+
+
+def test_the_buttons_are_disabled_again_after_undoing_everything(make_window):
+    tracker = FakeTracker(make_hand(8, 12))
+    window = make_window(FakeCamera(frame=make_frame()), tracker)
+    draw_one_stroke(window, tracker)
+
+    window.undo()
+
+    assert is_disabled(window.undo_button)
+    assert not is_disabled(window.redo_button)
+
+
+def test_drawing_again_disables_the_redo_button(make_window):
+    tracker = FakeTracker(make_hand(8, 12))
+    window = make_window(FakeCamera(frame=make_frame()), tracker)
+    draw_one_stroke(window, tracker, 0.2)
+    window.undo()
+
+    draw_one_stroke(window, tracker, 0.6)
+
+    assert is_disabled(window.redo_button)
+
+
+def test_an_undone_stroke_disappears_from_the_video(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_hand(8, 12))
+    window = make_window(camera, tracker)
+    draw_one_stroke(window, tracker)  # a line from x = 320 to x = 384 at y = 144
+    window.undo()
+
+    camera.frame = make_frame()
+    window.update_frame()
+
+    assert camera.frame[144, 352].tolist() == [0, 0, 0]
+
+
+def test_the_clear_button_disables_the_undo_button(make_window):
+    tracker = FakeTracker(make_hand(8, 12))
+    window = make_window(FakeCamera(frame=make_frame()), tracker)
+    draw_one_stroke(window, tracker)
+
+    window.clear_button.invoke()
+
+    assert is_disabled(window.undo_button)
+    assert is_disabled(window.redo_button)
+
+
+def test_control_z_undoes_and_control_y_redoes(make_window):
+    tracker = FakeTracker(make_hand(8, 12))
+    window = make_window(FakeCamera(frame=make_frame()), tracker)
+    draw_one_stroke(window, tracker)
+    window.root.focus_force()  # key events go to the window that has the focus
+    window.root.update()
+
+    window.root.event_generate("<Control-z>")
+    assert window.drawing.strokes == []
+
+    window.root.event_generate("<Control-y>")
+    assert len(window.drawing.strokes) == 1

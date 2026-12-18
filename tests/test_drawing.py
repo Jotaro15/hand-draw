@@ -112,3 +112,117 @@ def test_clear_erases_everything_and_lifts_the_pen():
 
     assert drawing.strokes == []
     assert not drawing.is_drawing
+
+
+def draw_stroke(drawing, x):
+    """Draw a short stroke whose points are all at the given x position."""
+    drawing.start_stroke(Point(x, 0.5))
+    drawing.add_point(Point(x, 0.6))
+    drawing.end_stroke()
+
+
+def test_nothing_can_be_undone_or_redone_in_a_new_drawing():
+    drawing = Drawing()
+
+    assert not drawing.can_undo
+    assert not drawing.can_redo
+
+
+def test_undo_removes_the_newest_stroke():
+    drawing = Drawing()
+    draw_stroke(drawing, 0.1)
+    draw_stroke(drawing, 0.2)
+
+    drawing.undo()
+
+    assert [stroke.points[0].x for stroke in drawing.strokes] == [0.1]
+    assert drawing.can_redo
+
+
+def test_undo_does_nothing_on_an_empty_drawing():
+    drawing = Drawing()
+
+    drawing.undo()
+
+    assert drawing.strokes == []
+    assert not drawing.can_redo
+
+
+def test_redo_puts_back_the_stroke_that_was_removed():
+    drawing = Drawing()
+    draw_stroke(drawing, 0.1)
+    draw_stroke(drawing, 0.2)
+    drawing.undo()
+
+    drawing.redo()
+
+    assert [stroke.points[0].x for stroke in drawing.strokes] == [0.1, 0.2]
+    assert not drawing.can_redo
+
+
+def test_redo_does_nothing_when_nothing_was_undone():
+    drawing = Drawing()
+    draw_stroke(drawing, 0.1)
+
+    drawing.redo()
+
+    assert len(drawing.strokes) == 1
+
+
+def test_several_undos_are_redone_in_the_right_order():
+    drawing = Drawing()
+    for x in (0.1, 0.2, 0.3):
+        draw_stroke(drawing, x)
+
+    drawing.undo()
+    drawing.undo()
+    drawing.redo()
+
+    assert [stroke.points[0].x for stroke in drawing.strokes] == [0.1, 0.2]
+
+
+def test_undo_can_remove_every_stroke_one_by_one():
+    drawing = Drawing()
+    draw_stroke(drawing, 0.1)
+    draw_stroke(drawing, 0.2)
+
+    drawing.undo()
+    drawing.undo()
+
+    assert drawing.strokes == []
+    assert not drawing.can_undo
+
+
+def test_a_new_stroke_after_an_undo_clears_what_could_be_redone():
+    drawing = Drawing()
+    draw_stroke(drawing, 0.1)
+    drawing.undo()
+
+    draw_stroke(drawing, 0.9)
+    drawing.redo()
+
+    assert [stroke.points[0].x for stroke in drawing.strokes] == [0.9]
+    assert not drawing.can_redo
+
+
+def test_undo_removes_the_stroke_in_progress_and_lifts_the_pen():
+    drawing = Drawing()
+    drawing.start_stroke(Point(0.1, 0.1))
+
+    drawing.undo()
+    drawing.add_point(Point(0.2, 0.2))
+
+    assert drawing.strokes == []
+    assert not drawing.is_drawing
+
+
+def test_clear_also_forgets_what_could_be_redone():
+    drawing = Drawing()
+    draw_stroke(drawing, 0.1)
+    drawing.undo()
+
+    drawing.clear()
+    drawing.redo()
+
+    assert drawing.strokes == []
+    assert not drawing.can_redo
