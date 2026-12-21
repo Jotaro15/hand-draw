@@ -49,6 +49,11 @@ While the pen is down, the tip of the chosen finger draws a blue line on the vid
 Lifting the pen, or moving your hand out of the picture, ends the line, and pointing
 again starts a new one. The Clear button erases the whole drawing.
 
+The position of the fingertip is smoothed a little (each point is averaged with the
+previous one), because hand tracking is slightly shaky. The line therefore follows the
+finger with a small delay. The amount of smoothing is the `DEFAULT_SMOOTHING` constant
+in `smoothing.py`.
+
 The color buttons next to it choose the color of the next lines (blue by default).
 Changing the color never affects the lines that are already drawn.
 
