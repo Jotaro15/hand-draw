@@ -15,6 +15,7 @@ from handdraw.gestures import is_pen_down
 from handdraw.hand_overlay import draw_hand
 from handdraw.hand_tracker import HandTracker, Landmark
 from handdraw.palette import DEFAULT_COLOR_NAME, PALETTE, to_hex
+from handdraw.smoothing import PointSmoother
 
 WINDOW_TITLE = "hand-draw"
 VIDEO_WIDTH = FRAME_WIDTH
@@ -43,6 +44,7 @@ class MainWindow:
         self.selected_finger = DEFAULT_FINGER
         self.pen_down = False
         self.drawing = Drawing()
+        self.smoother = PointSmoother()
         self.selected_color_name = DEFAULT_COLOR_NAME
 
         self.root = tk.Tk()
@@ -262,6 +264,7 @@ class MainWindow:
         except CameraError as error:
             self._set_pen_down(False)
             self.drawing.end_stroke()
+            self.smoother.reset()
             self.show_message(str(error))
         else:
             landmarks = self._track_hand(frame)
@@ -274,8 +277,8 @@ class MainWindow:
     def _track_hand(self, frame: np.ndarray) -> list[Landmark] | None:
         """Find the hand in the frame, then update the pen state and the drawing.
 
-        While the pen is down, the tip of the chosen finger adds points to the
-        current stroke. Lifting the pen, or losing the hand, ends the stroke.
+        While the pen is down, the smoothed tip of the chosen finger adds points to
+        the current stroke. Lifting the pen, or losing the hand, ends the stroke.
         """
         landmarks = None
         if self.hand_tracker is not None:
@@ -283,9 +286,10 @@ class MainWindow:
         self._set_pen_down(landmarks is not None and is_pen_down(self.selected_finger, landmarks))
         if landmarks is not None and self.pen_down:
             tip = self.selected_finger.tip(landmarks)
-            self._add_to_drawing(Point(tip.x, tip.y))
+            self._add_to_drawing(self.smoother.smooth(Point(tip.x, tip.y)))
         else:
             self.drawing.end_stroke()
+            self.smoother.reset()
         return landmarks
 
     def _add_to_drawing(self, point: Point) -> None:

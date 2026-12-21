@@ -459,7 +459,10 @@ def test_moving_the_fingertip_extends_the_stroke(make_window):
     window.update_frame()
 
     assert len(window.drawing.strokes) == 1
-    assert window.drawing.strokes[0].points == [Point(0.5, 0.3), Point(0.6, 0.3)]
+    first, second = window.drawing.strokes[0].points
+    assert first == Point(0.5, 0.3)
+    assert second.x == pytest.approx(0.55)  # smoothed: halfway between 0.5 and 0.6
+    assert second.y == pytest.approx(0.3)
 
 
 def test_nothing_is_drawn_while_the_pen_is_up(make_window):
@@ -760,3 +763,46 @@ def test_control_z_undoes_and_control_y_redoes(make_window):
 
     window.root.event_generate("<Control-y>")
     assert len(window.drawing.strokes) == 1
+
+
+def test_the_stroke_follows_the_fingertip_with_a_delay(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_pointing_hand(0.2))
+    window = make_window(camera, tracker)
+    window.update_frame()
+
+    tracker.landmarks = make_pointing_hand(0.8)
+    for _ in range(3):
+        window.update_frame()
+
+    last_x = window.drawing.strokes[0].points[-1].x
+    assert 0.2 < last_x < 0.8  # moving towards the fingertip without reaching it yet
+
+
+def test_a_new_stroke_starts_exactly_at_the_fingertip(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_pointing_hand(0.2))
+    window = make_window(camera, tracker)
+    window.update_frame()
+    tracker.landmarks = make_hand(8, 12)  # open hand: the pen goes up
+    window.update_frame()
+
+    tracker.landmarks = make_pointing_hand(0.8)
+    window.update_frame()
+
+    assert window.drawing.strokes[1].points == [Point(0.8, 0.3)]
+
+
+def test_a_new_stroke_after_a_camera_error_starts_exactly_at_the_fingertip(make_window):
+    camera = FakeCamera(frame=make_frame())
+    tracker = FakeTracker(make_pointing_hand(0.2))
+    window = make_window(camera, tracker)
+    window.update_frame()
+    camera.error = CameraError("camera unplugged")
+    window.update_frame()
+    camera.error = None
+
+    tracker.landmarks = make_pointing_hand(0.8)
+    window.update_frame()
+
+    assert window.drawing.strokes[1].points == [Point(0.8, 0.3)]
